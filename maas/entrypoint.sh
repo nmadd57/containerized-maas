@@ -120,4 +120,12 @@ if [ -f /etc/maas-guard.nft ]; then
     echo "maas-guard: loaded for $guarded"
 fi
 
+# An initialised region keeps its database address in regiond.conf; let the environment set it.
+if [ -n "${MAAS_DB_HOST:-}" ]; then
+    for conf in /var/snap/maas/*/regiond.conf; do
+        [ -f "$conf" ] || continue
+        sed -i "s|^database_host:.*|database_host: $MAAS_DB_HOST|; s|^database_port:.*|database_port: ${MAAS_DB_PORT:-5432}|" "$conf"
+    done
+fi
+
 exec /lib/systemd/systemd --system --system-unit docker-exec.service
