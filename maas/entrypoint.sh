@@ -71,7 +71,7 @@ After=snapd.service snapd.socket snapd.seeded.service
 
 [Service]
 ExecStartPre=/bin/bash -c '/usr/bin/snap install /snapd.snap --dangerous < /dev/null'
-ExecStartPre=/bin/bash -c '/usr/bin/snap install maas < /dev/null'
+ExecStartPre=/bin/bash -c '/usr/bin/snap install maas ${MAAS_CHANNEL:+--channel=$MAAS_CHANNEL} ${MAAS_REVISION:+--revision=$MAAS_REVISION} < /dev/null'
 ExecStart=/usr/local/bin/docker_commandline.sh
 Environment="SNAPPY_LAUNCHER_INSIDE_TESTS=true"
 Environment="LANG=en_US.UTF-8"
@@ -105,4 +105,19 @@ fi
 mount -t tmpfs tmpfs /run
 mkdir -p /run/lock
 mount -t tmpfs tmpfs /run/lock
+# Firewall for interfaces whose clients must not reach MAAS. The rules file is supplied at run time and
+# refers to them as $guarded, found here from their addresses (MAAS_GUARD_ADDRS). Refuse to start rather
+# than run MAAS unguarded.
+if [ -f /etc/maas-guard.nft ]; then
+    guarded=""
+    for addr in $MAAS_GUARD_ADDRS; do
+        ifname=$(ip -o -4 addr show | awk -v a="$addr/" 'index($4, a) == 1 { print $2 }')
+        [ -n "$ifname" ] || { echo "maas-guard: no interface has $addr" >&2; exit 1; }
+        guarded="$guarded${guarded:+, }\"$ifname\""
+    done
+    [ -n "$guarded" ] || { echo "maas-guard: MAAS_GUARD_ADDRS is empty" >&2; exit 1; }
+    { echo "define guarded = { $guarded }"; cat /etc/maas-guard.nft; } | nft -f - || exit 1
+    echo "maas-guard: loaded for $guarded"
+fi
+
 exec /lib/systemd/systemd --system --system-unit docker-exec.service

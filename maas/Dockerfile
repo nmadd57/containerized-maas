@@ -59,7 +59,9 @@ RUN apt-get update -qq && \
         python3 \
         snapd \
         sudo \
-        systemd
+        systemd \
+        iproute2 \
+        nftables
 
 RUN apt-get clean
 RUN rm -rf /var/lib/apt/lists
